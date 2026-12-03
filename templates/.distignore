@@ -44,8 +44,7 @@
 /phpunit.xml.dist
 /.phpunit.result.cache
 /.phpunit.cache/
-/phpstan.neon
-/phpstan.neon.dist
+/phpstan*.neon*
 /phpcs.xml
 /phpcs.xml.dist
 /.phpcs.xml

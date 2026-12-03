@@ -35,18 +35,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Require the tag on the default branch
+      - name: Require the tag on the default branch or a support branch
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          # Only code merged into the default branch is released. A tag pushed from
-          # another branch would ship unreviewed code, and its changes would be
-          # missing from the next release made from the default branch.
-          if ! git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" "origin/${DEFAULT_BRANCH}"; then
-            echo "::error::Tag ${GITHUB_REF_NAME} points to a commit that is not on ${DEFAULT_BRANCH}. Merge into ${DEFAULT_BRANCH} first, then tag from ${DEFAULT_BRANCH}."
-            exit 1
+          # Only reviewed code is released: the tag must point to a commit on the
+          # default branch, or on a support branch (support/*) for sites that
+          # stay on an older version while the default branch moves ahead. A tag
+          # pushed from any other branch would ship unreviewed code.
+          # A maintenance release is not marked as the repo's latest release, so
+          # the latest one is always the newest version from the default branch.
+          commit="${GITHUB_SHA}^{commit}"
+          if git merge-base --is-ancestor "$commit" "origin/${DEFAULT_BRANCH}"; then
+            echo "Tag ${GITHUB_REF_NAME} is on ${DEFAULT_BRANCH}."
+            echo "MAKE_LATEST=true" >> "$GITHUB_ENV"
+            exit 0
           fi
-          echo "Tag ${GITHUB_REF_NAME} is on ${DEFAULT_BRANCH}."
+          # Matches origin/support/<anything>: the pattern is a prefix up to a slash.
+          for branch in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin/support); do
+            if git merge-base --is-ancestor "$commit" "$branch"; then
+              echo "Tag ${GITHUB_REF_NAME} is on support branch ${branch#origin/}. It will not be marked as the latest release."
+              echo "MAKE_LATEST=false" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::Tag ${GITHUB_REF_NAME} points to a commit that is not on ${DEFAULT_BRANCH} or a support/* branch. Merge into one of them first (push the branch before the tag), then tag from there."
+          exit 1
 
       - name: Check repository and detect tooling
         id: detect
@@ -96,52 +110,91 @@ jobs:
       - name: Extract release notes
         run: |
           # The release is titled with the version (tag without its leading "v") and
-          # its body is that version's section of CHANGELOG.md: from its "## " heading
-          # to the next one. Accepted headings: "## [1.2.0] — 2026-05-20",
+          # its body is a section of CHANGELOG.md: from its "## " heading to the next
+          # one. Accepted headings: "## [1.2.0] — 2026-05-20",
           # "## [1.2.0] - 2026-05-20", "## 1.2.0", optionally with "v" before the version.
+          # A pre-release (tag with "-", e.g. v1.2.0-rc.1) uses its own section if
+          # there is one, else "## [Unreleased]": everything going into the version
+          # under QA, without a changelog section for every release candidate.
           version="${GITHUB_REF_NAME#v}"
           notes="${RUNNER_TEMP}/release-notes.md"
+          prerelease=false
+          if [[ "$version" == *-* ]]; then
+            prerelease=true
+          fi
 
           if [ ! -f CHANGELOG.md ]; then
             echo "::error::CHANGELOG.md is required: the release body is taken from its \"## [${version}]\" section."
             exit 1
           fi
 
-          awk -v ver="$version" '
-            /^## / {
-              if (found) exit
-              h = $0
-              sub(/^##[ \t]+/, "", h); sub(/^\[/, "", h); sub(/^v/, "", h)
-              rest = substr(h, length(ver) + 1)
-              if (index(h, ver) == 1 && (rest == "" || rest ~ /^(\]|[ \t])/)) { found = 1; heading = 1 }
-              next
-            }
-            # Link reference definitions ("[1.2.0]: https://...") close the last section.
-            found && /^\[.+\]:[ \t]/ { exit }
-            found { lines[++n] = $0 }
-            END {
-              if (!heading) exit 2
-              first = 1; last = n
-              while (first <= last && lines[first] ~ /^[ \t]*$/) first++
-              while (last >= first && lines[last] ~ /^[ \t]*(---+)?[ \t]*$/) last--
-              for (i = first; i <= last; i++) print lines[i]
-            }
-          ' CHANGELOG.md > "$notes" || status=$?
+          # Prints the section whose heading is the given version (or "Unreleased").
+          # Exits 2 when CHANGELOG.md has no such heading.
+          extract_section() {
+            awk -v ver="$1" '
+              /^## / {
+                if (found) exit
+                h = $0
+                sub(/^##[ \t]+/, "", h); sub(/^\[/, "", h); sub(/^v/, "", h)
+                rest = substr(h, length(ver) + 1)
+                if (index(h, ver) == 1 && (rest == "" || rest ~ /^(\]|[ \t])/)) { found = 1; heading = 1 }
+                next
+              }
+              # Link reference definitions ("[1.2.0]: https://...") close the last section.
+              found && /^\[.+\]:[ \t]/ { exit }
+              found { lines[++n] = $0 }
+              END {
+                if (!heading) exit 2
+                first = 1; last = n
+                while (first <= last && lines[first] ~ /^[ \t]*$/) first++
+                while (last >= first && lines[last] ~ /^[ \t]*(---+)?[ \t]*$/) last--
+                for (i = first; i <= last; i++) print lines[i]
+              }
+            ' CHANGELOG.md
+          }
 
-          if [ "${status:-0}" -eq 2 ]; then
-            echo "::error::CHANGELOG.md has no section for ${version}. Add a \"## [${version}] — YYYY-MM-DD\" heading with the changes of this release."
+          section="$version"
+          status=0
+          extract_section "$section" > "$notes" || status=$?
+          if [ "$status" -eq 2 ] && [ "$prerelease" = true ]; then
+            section="Unreleased"
+            status=0
+            extract_section "$section" > "$notes" || status=$?
+          fi
+
+          if [ "$status" -eq 2 ]; then
+            if [ "$prerelease" = true ]; then
+              echo "::error::CHANGELOG.md has no \"## [Unreleased]\" section (nor a \"## [${version}]\" one). A pre-release takes its notes from [Unreleased]: list there the changes going into ${version%%-*}."
+            else
+              echo "::error::CHANGELOG.md has no section for ${version}. Add a \"## [${version}] — YYYY-MM-DD\" heading with the changes of this release."
+            fi
             exit 1
-          elif [ "${status:-0}" -ne 0 ]; then
+          elif [ "$status" -ne 0 ]; then
             exit "$status"
           fi
           if [ ! -s "$notes" ]; then
-            echo "::error::The ${version} section of CHANGELOG.md is empty. Describe the changes of this release."
+            if [ "$section" = "Unreleased" ]; then
+              echo "::error::The [Unreleased] section of CHANGELOG.md is empty. List the changes going into ${version%%-*} there."
+            else
+              echo "::error::The ${version} section of CHANGELOG.md is empty. Describe the changes of this release."
+            fi
             exit 1
+          fi
+
+          # A pre-release is for QA: say so at the top of its notes, for anyone who
+          # reaches the release without seeing GitHub's "Pre-release" label.
+          if [ "$prerelease" = true ]; then
+            {
+              echo "> ⚠️ **Pre-release of ${version%%-*}, for QA only.** Do not install on production sites."
+              echo
+              cat "$notes"
+            } > "${notes}.tmp"
+            mv "${notes}.tmp" "$notes"
           fi
 
           echo "RELEASE_VERSION=${version}" >> "$GITHUB_ENV"
           echo "RELEASE_NOTES=${notes}" >> "$GITHUB_ENV"
-          echo "Release notes for ${version}:"
+          echo "Release notes for ${version} (from the [${section}] section of CHANGELOG.md):"
           cat "$notes"
 
       - name: Setup PHP
@@ -271,7 +324,7 @@ jobs:
             "$STAGE"/.gitignore "$STAGE"/.gitattributes "$STAGE"/.editorconfig "$STAGE"/.distignore \
             "$STAGE"/composer.json "$STAGE"/composer.lock "$STAGE"/package.json "$STAGE"/package-lock.json \
             "$STAGE"/.nvmrc "$STAGE"/.npmrc "$STAGE"/tsconfig.json \
-            "$STAGE"/phpunit.xml* "$STAGE"/phpstan.neon* "$STAGE"/phpcs.xml* "$STAGE"/.phpcs.xml* "$STAGE"/.php-cs-fixer* \
+            "$STAGE"/phpunit.xml* "$STAGE"/phpstan*.neon* "$STAGE"/phpcs.xml* "$STAGE"/.phpcs.xml* "$STAGE"/.php-cs-fixer* \
             "$STAGE"/.eslintrc* "$STAGE"/eslint.config.* "$STAGE"/.prettierrc* "$STAGE"/.stylelintrc* \
             "$STAGE"/vite.config.* "$STAGE"/webpack.config.* "$STAGE"/postcss.config.* "$STAGE"/tailwind.config.* \
             "$STAGE"/tools/strauss.phar "$STAGE"/vendor/composer/autoload_aliases.php \
@@ -323,5 +376,7 @@ jobs:
           name: ${{ env.RELEASE_VERSION }}
           body_path: ${{ env.RELEASE_NOTES }}
           prerelease: ${{ contains(github.ref_name, '-') }}
+          # A pre-release is never the repo's latest release.
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || env.MAKE_LATEST }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
