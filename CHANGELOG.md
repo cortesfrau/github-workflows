@@ -8,6 +8,14 @@ Callers pin the major tag (`@v4`), which always points to the latest release lis
 
 ---
 
+## [4.1.1] - 2026-12-03
+
+### Changed
+
+- Bumped softprops/action-gh-release to v3.0.5.
+
+---
+
 ## [4.1.0] - 2026-12-03
 
 ### Added
@@ -90,7 +98,8 @@ First tagged release.
 - Default exclude list for dev files, plus extra patterns through the `exclude` input.
 - Private Composer repositories through the `LCF_COMPOSER_GITHUB_TOKEN` secret.
 
-[Unreleased]: https://github.com/cortesfrau/github-workflows/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/cortesfrau/github-workflows/compare/v4.1.1...HEAD
+[4.1.1]: https://github.com/cortesfrau/github-workflows/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/cortesfrau/github-workflows/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/cortesfrau/github-workflows/compare/v3.0.0...v4.0.0
 [3.0.0]: https://github.com/cortesfrau/github-workflows/compare/v2.0.0...v3.0.0
