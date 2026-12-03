@@ -6,7 +6,16 @@ Callers pin the major tag (`@v4`), which always points to the latest release lis
 
 ## [Unreleased]
 
----
+### Added
+
+- `wp-tests.yml`, for plugins and themes: PHPUnit (`composer test`) on a matrix of PHP versions (`php_versions`, every version runs to the end) and PHPStan (`composer stan`, on `phpstan_php_version`). Requires a committed `composer.lock` and both scripts in `composer.json`, and fails with an explicit message when one is missing. Uses `LCF_COMPOSER_GITHUB_TOKEN` for private Composer repos.
+- `wp-release.yml` also releases tags on support branches (`support/*`), for sites that stay on an older version while the default branch moves ahead. Those releases are not marked as the repo's latest release. See "Pre-releases and support branches" in the README.
+- Release candidates: a pre-release tag (`v1.2.0-rc.1`) takes its notes from `## [Unreleased]` in `CHANGELOG.md` when the version has no section of its own, so release candidates need no changelog section each. Its notes start with a warning that it is for QA only.
+
+### Changed
+
+- A pre-release is never marked as the repo's latest release, explicitly, instead of relying on GitHub ignoring `make_latest` for pre-releases.
+- `templates/.distignore` excludes every PHPStan config in the root (`/phpstan*.neon*`) instead of only `phpstan.neon` and `phpstan.neon.dist`, so a `phpstan-baseline.neon` no longer ships. Repos that copied the template before can replace both lines with this one. `wp-release.yml` also warns when one is found in the package.
 
 ## [4.0.0] - 2026-11-05
 
@@ -25,8 +34,6 @@ Callers pin the major tag (`@v4`), which always points to the latest release lis
   - Strauss lines (`/tools/`, `/vendor/composer/autoload_aliases.php`) are active instead of commented out. They are no-ops in repos that don't use Strauss.
 - The job times out after 20 minutes, and the checkout does not keep the token in the repo's git config.
 - The job summary also collapses `vendor-prefixed/`.
-
----
 
 ## [3.0.0] - 2026-11-04
 
@@ -55,8 +62,6 @@ Callers pin the major tag (`@v4`), which always points to the latest release lis
 
 - Exclude patterns no longer match inside `vendor/`. In v1 and v2, unanchored defaults (`tools/`, `bin/`, `tests/`, `*.md`) and caller patterns such as `src/` also removed those paths from every dependency, which could break PSR-4 autoloading and dropped the dependencies' `LICENSE.md` files.
 
----
-
 ## [2.0.0] - 2026-10-30
 
 ### Changed
@@ -68,8 +73,6 @@ Callers pin the major tag (`@v4`), which always points to the latest release lis
 
 - Inputs `has_composer` and `has_package_json`. They have no effect and the run shows a warning asking to remove them.
 
----
-
 ## [1.0.0] - 2026-10-30
 
 First tagged release.
@@ -80,8 +83,6 @@ First tagged release.
 - Composer (`--no-dev`, `composer.lock` required) and npm build steps, enabled with `has_composer` and `has_package_json`.
 - Default exclude list for dev files, plus extra patterns through the `exclude` input.
 - Private Composer repositories through the `LCF_COMPOSER_GITHUB_TOKEN` secret.
-
----
 
 [Unreleased]: https://github.com/cortesfrau/github-workflows/compare/v4.0.0...HEAD
 [4.0.0]: https://github.com/cortesfrau/github-workflows/compare/v3.0.0...v4.0.0
