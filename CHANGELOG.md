@@ -6,6 +6,10 @@ Callers pin the major tag (`@v4`), which always points to the latest release lis
 
 ## [Unreleased]
 
+---
+
+## [4.1.0] - 2026-12-03
+
 ### Added
 
 - `wp-tests.yml`, for plugins and themes: PHPUnit (`composer test`) on a matrix of PHP versions (`php_versions`, every version runs to the end) and PHPStan (`composer stan`, on `phpstan_php_version`). Requires a committed `composer.lock` and both scripts in `composer.json`, and fails with an explicit message when one is missing. Uses `LCF_COMPOSER_GITHUB_TOKEN` for private Composer repos.
@@ -16,6 +20,8 @@ Callers pin the major tag (`@v4`), which always points to the latest release lis
 
 - A pre-release is never marked as the repo's latest release, explicitly, instead of relying on GitHub ignoring `make_latest` for pre-releases.
 - `templates/.distignore` excludes every PHPStan config in the root (`/phpstan*.neon*`) instead of only `phpstan.neon` and `phpstan.neon.dist`, so a `phpstan-baseline.neon` no longer ships. Repos that copied the template before can replace both lines with this one. `wp-release.yml` also warns when one is found in the package.
+
+---
 
 ## [4.0.0] - 2026-11-05
 
@@ -84,7 +90,8 @@ First tagged release.
 - Default exclude list for dev files, plus extra patterns through the `exclude` input.
 - Private Composer repositories through the `LCF_COMPOSER_GITHUB_TOKEN` secret.
 
-[Unreleased]: https://github.com/cortesfrau/github-workflows/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/cortesfrau/github-workflows/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/cortesfrau/github-workflows/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/cortesfrau/github-workflows/compare/v3.0.0...v4.0.0
 [3.0.0]: https://github.com/cortesfrau/github-workflows/compare/v2.0.0...v3.0.0
 [2.0.0]: https://github.com/cortesfrau/github-workflows/compare/v1.0.0...v2.0.0
