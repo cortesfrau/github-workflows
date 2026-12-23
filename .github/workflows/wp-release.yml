@@ -199,7 +199,7 @@ jobs:
 
       - name: Setup PHP
         if: steps.detect.outputs.composer == 'true'
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ inputs.php_version }}
           tools: composer
@@ -207,7 +207,7 @@ jobs:
 
       - name: Setup Node.js
         if: steps.detect.outputs.npm == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.detect.outputs.node_version }}
           node-version-file: ${{ steps.detect.outputs.node_version_file }}
@@ -370,7 +370,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: ${{ env.ZIP_PATH }}
           name: ${{ env.RELEASE_VERSION }}
